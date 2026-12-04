@@ -1,3 +1,4 @@
+@import '../../../CI/web/bok-tokens.css';
 @import '../../../CI/web/bok.css';
 
 @tailwind base;
@@ -10,7 +11,7 @@
   }
 
   body {
-    background-color: rgb(var(--bok-surface));
+    background-color: rgb(var(--bok-bg));
     @apply text-bok-text antialiased;
   }
 
@@ -63,6 +64,24 @@
     @apply rounded-xl border p-4 transition-colors duration-200 sm:p-5;
   }
 
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 639px) {
+    .stage-controls .bok-seg-btn {
+      min-height: 44px;
+      padding: 0.45rem 0.72rem;
+    }
+
+    .stage-touch-input {
+      min-height: 44px;
+    }
+  }
+
   /* Slider + number-field pair (reference:
      btc-bitcoinsavingscalculator/src/index.css). */
   .input-field {
@@ -71,8 +90,12 @@
            focus:outline-none focus:ring-2 focus:ring-bitcoin-orange/20;
   }
 
+  html[data-theme="dark"] .input-field {
+    background-color: rgb(var(--bok-surface));
+  }
+
   .range-slider {
-    @apply h-1.5 cursor-pointer appearance-none rounded-full;
+    @apply h-2 cursor-pointer appearance-none rounded-full sm:h-1.5;
     background: linear-gradient(
       to right,
       rgb(var(--bitcoin-orange)) 0%,
@@ -87,24 +110,33 @@
   }
 
   .range-slider::-webkit-slider-thumb {
-    @apply h-5 w-5 cursor-pointer appearance-none rounded-full border-2 border-bitcoin-orange bg-bok-card;
-    box-shadow: 0 2px 6px rgb(var(--bok-text) / 0.16);
+    @apply h-6 w-6 cursor-pointer appearance-none rounded-full border-2 border-bitcoin-orange bg-bok-card sm:h-5 sm:w-5;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
     transition: box-shadow 0.2s, transform 0.15s;
   }
 
+  html[data-theme="dark"] .range-slider::-webkit-slider-thumb {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 0 2px rgb(var(--bitcoin-orange) / 0.16);
+  }
+
   .range-slider::-webkit-slider-thumb:hover {
-    box-shadow: 0 4px 10px rgb(var(--bok-text) / 0.2);
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.24);
     transform: scale(1.08);
   }
 
   .range-slider::-webkit-slider-thumb:active {
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
     transform: scale(1.12);
   }
 
   .range-slider::-moz-range-thumb {
-    @apply h-5 w-5 cursor-pointer rounded-full border-2 border-bitcoin-orange bg-bok-card;
-    box-shadow: 0 2px 6px rgb(var(--bok-text) / 0.16);
+    @apply h-6 w-6 cursor-pointer rounded-full border-2 border-bitcoin-orange bg-bok-card sm:h-5 sm:w-5;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
     transition: box-shadow 0.2s, transform 0.15s;
+  }
+
+  html[data-theme="dark"] .range-slider::-moz-range-thumb {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 0 2px rgb(var(--bitcoin-orange) / 0.16);
   }
 
   .range-slider::-moz-range-track {
@@ -184,4 +216,9 @@
 
 .recharts-tooltip-wrapper {
   outline: none !important;
+}
+
+.recharts-brush-texts text {
+  fill: rgb(var(--bok-muted));
+  font-size: 11px;
 }

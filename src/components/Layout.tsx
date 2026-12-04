@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import {
   ExternalLink,
   Github,
@@ -12,14 +12,22 @@ import {
   Send,
   Share2,
   Twitter,
+  X,
   Youtube,
 } from 'lucide-react';
-import { BokHeader } from '../../../../CI/web/BokHeader';
+import { BokCosmosBar } from '../../../../CI/web/BokCosmosBar';
 import { BokFooter } from '../../../../CI/web/BokFooter';
+import { BokShareBar, type ShareCardSpec } from '../../../../CI/web/BokShareBar';
+import type { ShareContextItem } from '../../../../CI/web/shareRegistry';
+import type { BokTheme } from '../../../../CI/web/useBokTheme';
 import { UsdPrintedLive } from './UsdPrintedLive';
-import { OtherProjectsDropdown } from './OtherProjectsDropdown';
+import { useBtcNetwork } from '../context/BtcNetworkContext';
 import { useLiveRace } from '../context/LiveRaceContext';
 import { useSocialLinks } from '../hooks/useSocialLinks';
+import {
+  buildHalvingCapShareContext,
+  buildMoneyPrinterShareContext,
+} from '../lib/shareContexts';
 
 const navLinks = [
   { href: '#emission', label: 'Emission' },
@@ -46,48 +54,151 @@ const SOCIAL_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   Send,
 };
 
-export function Navbar() {
-  const { navCounterVisible } = useLiveRace();
+interface NavbarProps {
+  theme: BokTheme;
+  onToggleTheme: () => void;
+  horizon: number;
+  shareText: string;
+  shareUrl: string;
+  shareCard: ShareCardSpec;
+  shareSummary: string;
+}
+
+export function Navbar({
+  theme,
+  onToggleTheme,
+  horizon,
+  shareText,
+  shareUrl,
+  shareCard,
+  shareSummary,
+}: NavbarProps) {
+  const { navCounterVisible, btcPriceUsd, priceAvailable } = useLiveRace();
+  const { circulatingSupply, blockReward, emission, minedPct } = useBtcNetwork();
+  const [shareOpen, setShareOpen] = useState(false);
+  const topbarWrapperRef = useRef<HTMLDivElement>(null);
+
+  const shareContexts = useMemo<ShareContextItem[]>(() => {
+    const m2Context: ShareContextItem = {
+      id: 'm2-scenario',
+      label: `${horizon} M2 Scenario`,
+      text: shareText,
+      url: shareUrl,
+      card: shareCard,
+    };
+    const printerContext = buildMoneyPrinterShareContext({
+      btcPriceUsd,
+      priceAvailable,
+      emission,
+      shareUrl,
+      theme,
+    });
+    const halvingContext = buildHalvingCapShareContext({
+      circulatingSupply,
+      blockReward,
+      minedPct,
+      emission,
+      shareUrl,
+      theme,
+    });
+    return [m2Context, printerContext, halvingContext];
+  }, [
+    horizon,
+    shareText,
+    shareUrl,
+    shareCard,
+    btcPriceUsd,
+    priceAvailable,
+    emission,
+    theme,
+    circulatingSupply,
+    blockReward,
+    minedPct,
+  ]);
+
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShareOpen(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (topbarWrapperRef.current && !topbarWrapperRef.current.contains(event.target as Node)) {
+        setShareOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [shareOpen]);
 
   return (
     <>
-      <BokHeader
-        icon={Scale}
-        title={<>fiat<span className="text-bitcoin-orange">At</span>Scale</>}
-        toolType="VISUALIZER"
-      >
-        <div className="flex items-center gap-1 sm:gap-2">
-          <div
-            className={`hidden transition-opacity duration-200 lg:block ${
-              navCounterVisible ? 'w-64 opacity-100' : 'pointer-events-none w-0 opacity-0'
-            }`}
-            aria-hidden={!navCounterVisible}
-          >
-            {navCounterVisible && <UsdPrintedLive />}
-          </div>
+      <div ref={topbarWrapperRef} className="sticky top-0 z-50">
+        <BokCosmosBar
+          icon={Scale}
+          title={
+            <>
+              fiat<span className="text-bitcoin-orange">At</span>Scale
+            </>
+          }
+          currentDomain="fiatatscale.com"
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+          center={
+            <nav className="hidden items-center gap-1 sm:flex" aria-label="Primary navigation">
+              {navLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="rounded-full px-2.5 py-1 text-xs font-semibold text-bok-muted transition-colors hover:bg-bok-surface hover:text-bok-text"
+                >
+                  {link.label}
+                </a>
+              ))}
+            </nav>
+          }
+          onShareClick={() => setShareOpen((open) => !open)}
+          shareOpen={shareOpen}
+          sharePopover={
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-bok-border pb-2">
+                <span className="font-heading text-xs font-extrabold uppercase tracking-wider text-bok-text">
+                  {shareSummary}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(false)}
+                  aria-label="Close share menu"
+                  className="rounded-full p-1 text-bok-muted transition-colors hover:text-bitcoin-orange"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <BokShareBar
+                contextId="m2-scenario"
+                contextLabel={`${horizon} M2 Scenario`}
+                activeContextId="m2-scenario"
+                contexts={shareContexts}
+                text={shareText}
+                url={shareUrl}
+                card={shareCard}
+                lang="en"
+              />
+            </div>
+          }
+        />
 
-          <nav className="hidden items-center sm:flex" aria-label="Primary navigation">
-            {navLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="rounded-lg px-2.5 py-1.5 text-sm text-bok-muted transition-colors hover:bg-bok-surface hover:text-bok-text"
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
-          <OtherProjectsDropdown />
-        </div>
-      </BokHeader>
-
-      {navCounterVisible && (
-        <div className="border-b border-bok-border bg-bok-card px-4 py-2 lg:hidden">
-          <div className="mx-auto max-w-6xl">
-            <UsdPrintedLive />
+        {navCounterVisible && (
+          <div className="border-b border-bok-border bg-bok-card px-4 py-2">
+            <div className="mx-auto max-w-6xl">
+              <UsdPrintedLive />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 }

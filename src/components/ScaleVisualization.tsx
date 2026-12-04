@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useInView } from 'react-intersection-observer';
+import { BokSlidingTabs, type BokSlidingTabItem } from '../../../../CI/web/BokSlidingTabs';
 import { useCountUp } from '../hooks/useCountUp';
 import { SectionHeader } from './SectionHeader';
 import { useBtcNetwork } from '../context/BtcNetworkContext';
@@ -98,6 +99,14 @@ export function ScaleVisualization() {
   }, [emission]);
 
   const scale = scales[activeScale];
+  const scaleTabs = useMemo<readonly BokSlidingTabItem<'seconds' | 'daily' | 'yearly'>[]>(
+    () =>
+      scales.map((s) => ({
+        value: s.id as 'seconds' | 'daily' | 'yearly',
+        label: s.title,
+      })),
+    [scales],
+  );
   const usdCount = useCountUp(scale.usdDots, 1500, 0, inView);
   const btcCount = useCountUp(scale.btcDots, 1500, 0, inView);
 
@@ -113,17 +122,18 @@ export function ScaleVisualization() {
           subtitle="Each dot is value created. Compare USD printing density to Bitcoin mining."
         />
 
-        <div className="mb-10 flex flex-wrap gap-2">
-          {scales.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setActiveScale(i)}
-              className={`pill-button ${activeScale === i ? 'pill-button-active' : 'pill-button-inactive'}`}
-            >
-              {s.title}
-            </button>
-          ))}
+        <div className="mb-8">
+          <BokSlidingTabs
+            items={scaleTabs}
+            value={scale.id as 'seconds' | 'daily' | 'yearly'}
+            onChange={(id) => {
+              const idx = scales.findIndex((s) => s.id === id);
+              if (idx >= 0) setActiveScale(idx);
+            }}
+            size="md"
+            ariaLabel="Emission comparison timescale"
+            idPrefix="scale-timescale"
+          />
         </div>
 
         <div key={scale.id} className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">

@@ -12,6 +12,8 @@ import {
   Brush,
 } from 'recharts';
 import { BokDataNotice } from '../../../../CI/web/BokDataNotice';
+import { BokShareDropdown, type ShareCardSpec } from '../../../../CI/web/BokShareDropdown';
+import type { BokTheme } from '../../../../CI/web/useBokTheme';
 import {
   BTC_SUPPLY_YOY_CHART_FROM,
   CURRENT_YEAR,
@@ -34,7 +36,7 @@ import {
   useBitcoinHistoricalPrices,
 } from '../hooks/useBitcoinHistoricalPrices';
 import { useBtcPrice } from '../context/BtcPriceContext';
-import { chartColor } from '../lib/chart-colors';
+import { chartColor, useChartThemeVersion } from '../lib/chart-colors';
 import { SectionHeader } from './SectionHeader';
 
 const truflationByYear = new Map(truflationAnnualData.map((p) => [p.year, p]));
@@ -158,7 +160,12 @@ function priceTick(value: number) {
   return `$${value.toFixed(2)}`;
 }
 
-export function InflationComparison() {
+interface InflationComparisonProps {
+  theme: BokTheme;
+  shareUrl: string;
+}
+
+export function InflationComparison({ theme, shareUrl }: InflationComparisonProps) {
   const { ref, inView } = useInView({ threshold: 0.15, triggerOnce: true });
   const {
     priceByYear,
@@ -179,16 +186,72 @@ export function InflationComparison() {
   );
   const brushEndIndex = Math.max(brushStartIndex, chartData.length - 1);
 
+  const themeVersion = useChartThemeVersion();
+
   /* Colours resolved from the BoK series tokens — no chart hex in this site
-     (CI/web decision 2026-09-08). */
-  const fiat = chartColor.fiat();
-  const bitcoin = chartColor.bitcoin();
-  const price = chartColor.price();
-  const grid = chartColor.grid();
-  const axis = chartColor.axis();
-  const axisLine = chartColor.axis(0.6);
+     (CI/web decision 2026-09-08). Recomputed on theme toggle. */
+  const { fiat, bitcoin, price, grid, axis, axisLine, cardBg } = useMemo(
+    () => ({
+      fiat: chartColor.fiat(),
+      bitcoin: chartColor.bitcoin(),
+      price: chartColor.price(),
+      grid: chartColor.grid(),
+      axis: chartColor.axis(),
+      axisLine: chartColor.axis(0.6),
+      cardBg: chartColor.card(),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [themeVersion],
+  );
 
   const latestBtcSupplyYoY = getLatestBtcSupplyInflationYoY();
+
+  const inflationShareText = useMemo(
+    () =>
+      `USD Truflation CPI hit ${TRUFLATION_PEAK_YOY}% (${TRUFLATION_PEAK_LABEL}) and sits at ${TRUFLATION_LATEST_YOY.toFixed(1)}% (${TRUFLATION_END_YEAR}), while Bitcoin's circulation grows ${latestBtcSupplyYoY.toFixed(2)}%/yr toward 21M. fiatatscale.com @BitsKnowledgeDE #Bitcoin`,
+    [latestBtcSupplyYoY],
+  );
+
+  const inflationShareCard = useMemo<ShareCardSpec>(
+    () => {
+      const maxRate = Math.max(TRUFLATION_LATEST_YOY, latestBtcSupplyYoY, 0.1);
+      return {
+        headline: 'USD CPI vs Bitcoin supply growth',
+        statValue: `${TRUFLATION_LATEST_YOY.toFixed(1)}% vs ${latestBtcSupplyYoY.toFixed(2)}%`,
+        statLabel: `Truflation CPI (${TRUFLATION_END_YEAR}) vs Bitcoin annual circulation growth`,
+        subItems: [
+          { label: `Peak CPI (${TRUFLATION_PEAK_LABEL})`, value: `${TRUFLATION_PEAK_YOY}%` },
+          { label: 'BTC Supply YoY', value: `${latestBtcSupplyYoY.toFixed(2)}%` },
+          {
+            label: isLivePrice ? 'BTC Price Now' : 'Latest CPI',
+            value: isLivePrice ? formatBtcPriceUsd(btcPriceUsd) : `${TRUFLATION_LATEST_YOY.toFixed(1)}%`,
+          },
+        ],
+        visual: {
+          kind: 'rank-bars',
+          bars: [
+            {
+              label: `USD CPI (${TRUFLATION_END_YEAR})`,
+              valueLabel: `${TRUFLATION_LATEST_YOY.toFixed(1)}%`,
+              ratio: TRUFLATION_LATEST_YOY / maxRate,
+              accent: 'magenta',
+            },
+            {
+              label: 'BTC Supply YoY',
+              valueLabel: `${latestBtcSupplyYoY.toFixed(2)}%`,
+              ratio: latestBtcSupplyYoY / maxRate,
+              accent: 'emerald',
+            },
+          ],
+          footerMeta: `Peak CPI ${TRUFLATION_PEAK_YOY}% (${TRUFLATION_PEAK_LABEL})`,
+        },
+        domain: 'fiatatscale.com',
+        theme,
+      };
+    },
+    [latestBtcSupplyYoY, isLivePrice, btcPriceUsd, theme],
+  );
+
   const highlights = [
     {
       value: `${TRUFLATION_PEAK_YOY}%`,
@@ -225,21 +288,34 @@ export function InflationComparison() {
           className={`reveal ${inView ? 'reveal-in' : ''} bok-card mb-6 p-5 sm:p-8`}
           style={{ transitionDelay: '0.1s' }}
         >
-          <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2">
-            <div className="flex items-center gap-2">
-              <div className="h-2.5 w-2.5 rounded-full bg-series-3" />
-              <span className="text-sm text-bok-text">Truflation CPI YoY (%)</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="h-2.5 w-2.5 rounded-full bg-bitcoin-orange" />
-              <span className="text-sm text-bok-text">BTC circulation YoY (%)</span>
-            </div>
-            {!pricesError && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <div className="flex items-center gap-2">
-                <div className="h-2.5 w-2.5 rounded-full bg-series-2" />
-                <span className="text-sm text-bok-text">BTC price (USD, log scale)</span>
+                <div className="h-2.5 w-2.5 rounded-full bg-series-3" />
+                <span className="text-sm text-bok-text">Truflation CPI YoY (%)</span>
               </div>
-            )}
+              <div className="flex items-center gap-2">
+                <div className="h-2.5 w-2.5 rounded-full bg-bitcoin-orange" />
+                <span className="text-sm text-bok-text">BTC circulation YoY (%)</span>
+              </div>
+              {!pricesError && (
+                <div className="flex items-center gap-2">
+                  <div className="h-2.5 w-2.5 rounded-full bg-series-2" />
+                  <span className="text-sm text-bok-text">BTC price (USD, log scale)</span>
+                </div>
+              )}
+            </div>
+
+            <BokShareDropdown
+              contextId="inflation-power"
+              contextLabel="Inflation vs BTC"
+              label="Share Inflation Chart"
+              tone="subtle"
+              text={inflationShareText}
+              url={shareUrl}
+              card={inflationShareCard}
+              lang="en"
+            />
           </div>
 
           <div className="h-[420px] sm:h-[480px]">
@@ -328,7 +404,7 @@ export function InflationComparison() {
                     dataKey="year"
                     height={32}
                     stroke={grid}
-                    fill={chartColor.card()}
+                    fill={cardBg}
                     travellerWidth={10}
                     startIndex={brushStartIndex}
                     endIndex={brushEndIndex}

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInView } from 'react-intersection-observer';
 import { Printer, Pickaxe } from 'lucide-react';
+import { BokShareDropdown } from '../../../../CI/web/BokShareDropdown';
+import type { BokTheme } from '../../../../CI/web/useBokTheme';
 import { SectionHeader } from './SectionHeader';
 import { chartColor } from '../lib/chart-colors';
+import { buildMoneyPrinterShareContext } from '../lib/shareContexts';
 import { useBtcPrice } from '../context/BtcPriceContext';
 import { useBtcNetwork } from '../context/BtcNetworkContext';
 import { USD_PRINTED_PER_SECOND } from '../data/supplyData';
@@ -22,7 +25,7 @@ interface CanvasEmissionConfig {
   /** Colour as a function of alpha — resolved from the BoK series tokens. */
   color: (alpha: number) => string;
   label: string;
-  labelColor: string;
+  labelColor: () => string;
   symbol: string;
   /** USD value emitted per second — drives particle density & speed */
   valuePerSecond: number;
@@ -137,12 +140,13 @@ function useEmissionCanvas(inView: boolean, config: CanvasEmissionConfig) {
         ctx.fillRect(bx - 6, by - 6, bw + 12, bh + 12);
       }
 
+      const boxLabelColor = labelColor();
       ctx.fillStyle = chartColor.grid();
       ctx.fillRect(bx, by, bw, bh);
       ctx.strokeStyle = vis.relative > 0.5 ? color(1) : chartColor.axis();
       ctx.lineWidth = vis.relative > 0.5 ? 2.5 : 1.5;
       ctx.strokeRect(bx, by, bw, bh);
-      ctx.fillStyle = labelColor;
+      ctx.fillStyle = boxLabelColor;
       ctx.font = '11px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(label, bx + bw / 2, by + bh / 2 + 4);
@@ -153,7 +157,7 @@ function useEmissionCanvas(inView: boolean, config: CanvasEmissionConfig) {
       const meterY = by + bh + 8;
       ctx.fillStyle = chartColor.grid();
       ctx.fillRect(meterX, meterY, meterW, meterH);
-      ctx.fillStyle = labelColor;
+      ctx.fillStyle = boxLabelColor;
       ctx.globalAlpha = 0.85;
       ctx.fillRect(meterX, meterY, meterW * Math.min(1, vis.relative), meterH);
       ctx.globalAlpha = 1;
@@ -173,7 +177,12 @@ function useEmissionCanvas(inView: boolean, config: CanvasEmissionConfig) {
   return canvasRef;
 }
 
-export function MoneyPrinterSimulation() {
+interface MoneyPrinterSimulationProps {
+  theme: BokTheme;
+  shareUrl: string;
+}
+
+export function MoneyPrinterSimulation({ theme, shareUrl }: MoneyPrinterSimulationProps) {
   const { ref, inView } = useInView({ threshold: 0.2, triggerOnce: true });
   const { btcPriceUsd, isLivePrice } = useBtcPrice();
   const { emission } = useBtcNetwork();
@@ -185,6 +194,18 @@ export function MoneyPrinterSimulation() {
     [btcUsdPerSecond],
   );
 
+  const printerShare = useMemo(
+    () =>
+      buildMoneyPrinterShareContext({
+        btcPriceUsd,
+        priceAvailable: isLivePrice,
+        emission,
+        shareUrl,
+        theme,
+      }),
+    [btcPriceUsd, isLivePrice, emission, shareUrl, theme],
+  );
+
   const [sessionUsd, setSessionUsd] = useState(0);
   const [sessionSats, setSessionSats] = useState(0);
   const sessionUsdRef = useRef(0);
@@ -194,7 +215,7 @@ export function MoneyPrinterSimulation() {
     originX: 0.15,
     color: (alpha) => chartColor.fiat(alpha),
     label: 'FED',
-    labelColor: chartColor.axis(),
+    labelColor: () => chartColor.axis(),
     symbol: '$',
     valuePerSecond: USD_PRINTED_PER_SECOND,
     referenceRate: USD_PRINTED_PER_SECOND,
@@ -210,7 +231,7 @@ export function MoneyPrinterSimulation() {
     originX: 0.15,
     color: (alpha) => chartColor.bitcoin(alpha),
     label: 'MINER',
-    labelColor: chartColor.bitcoin(),
+    labelColor: () => chartColor.bitcoin(),
     symbol: '₿',
     valuePerSecond: btcUsdPerSecond,
     referenceRate: USD_PRINTED_PER_SECOND,
@@ -235,7 +256,7 @@ export function MoneyPrinterSimulation() {
   const satUSDValue = sessionSats * satValueUsd;
 
   return (
-    <section ref={ref} className="section-shell bg-bok-surface">
+    <section ref={ref} className="section-shell overflow-x-clip bg-bok-surface">
       <div className="mx-auto max-w-6xl">
         <SectionHeader
           kicker="02"
@@ -351,6 +372,22 @@ export function MoneyPrinterSimulation() {
               {isLivePrice ? `~$${btcUsdPerSecond.toFixed(2)}/sec` : '—'}
             </p>
           </div>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <span className="text-xs text-bok-muted">
+            Live emission race at +${USD_PRINTED_PER_SECOND.toLocaleString('en-US')}/sec USD vs protocol issuance.
+          </span>
+          <BokShareDropdown
+            contextId="money-printer"
+            contextLabel={printerShare.label}
+            label="Share Live Counter"
+            tone="subtle"
+            text={printerShare.text}
+            url={printerShare.url}
+            card={printerShare.card}
+            lang="en"
+          />
         </div>
       </div>
     </section>
